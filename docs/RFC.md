@@ -90,7 +90,7 @@ Estes pontos não foram tratados na call. Surgiram do cruzamento das decisões c
 | RFC-RISK-01 | Falha na outbox bloqueia mudanças de status (`[09:40] Bruno`) | Inserção simples, sem chamada externa, com testes de rollback |
 | RFC-RISK-02 | Parada do worker interrompe todas as entregas (derivado) | Eventos ficam na outbox; monitorar a idade do pendente mais antigo |
 | RFC-RISK-03 | Cliente não deduplica e processa o evento duas vezes (`[09:25] Sofia`) | Destaque no portal do desenvolvedor (`[09:26] Marcos`) |
-| RFC-RISK-04 | Brechas de acesso existentes expõem a feature (derivado) | Resolver RFC-OPEN-05 e RFC-OPEN-06 antes do deploy |
+| RFC-RISK-04 | Brechas de acesso existentes expõem a feature (derivado) | Resolver RFC-OPEN-06 antes do deploy e RFC-OPEN-05 antes de liberar o acesso aos clientes |
 
 ## Decisões relacionadas
 

@@ -13,8 +13,8 @@ Cada item com ID nos documentos tem uma linha aqui, com a sua origem na transcri
 | Medida | Valor |
 | --- | --- |
 | Itens rastreados | 184 |
-| Fonte `TRANSCRICAO` | 156 (84%) |
-| Fonte `CODIGO` | 28 (16%) |
+| Fonte `TRANSCRICAO` | 156 (85%) |
+| Fonte `CODIGO` | 28 (15%) |
 | Itens derivados | 51 |
 
 ## Itens
@@ -97,7 +97,7 @@ Cada item com ID nos documentos tem uma linha aqui, com a sua origem na transcri
 | FDD-OBS-02 | `docs/FDD.md` | Derivado: Métrica | Quantidade e idade dos pendentes | TRANSCRICAO | `[09:07] Bruno` |
 | FDD-OBS-03 | `docs/FDD.md` | Derivado: Métrica | Taxa de sucesso e duração por webhook | TRANSCRICAO | `[09:34] Marcos` |
 | FDD-OBS-04 | `docs/FDD.md` | Derivado: Métrica | Entradas na DLQ por motivo | TRANSCRICAO | `[09:18] Diego` |
-| FDD-OBS-05 | `docs/FDD.md` | Derivado: Métrica | Envios por minuto, por cliente | TRANSCRICAO | `[09:38] Diego`, `[09:39] Diego` |
+| FDD-OBS-05 | `docs/FDD.md` | Derivado: Métrica | Envios por minuto, por webhook | TRANSCRICAO | `[09:38] Diego`, `[09:39] Diego` |
 | FDD-OBS-06 | `docs/FDD.md` | Derivado: Log | Início e parada do worker | CODIGO | `src/server.ts` |
 | FDD-OBS-07 | `docs/FDD.md` | Derivado: Log | Entrega com sucesso | TRANSCRICAO | `[09:29] Bruno`, `[09:34] Marcos` |
 | FDD-OBS-08 | `docs/FDD.md` | Derivado: Log | Entrega com falha | TRANSCRICAO | `[09:29] Bruno`, `[09:34] Marcos` |

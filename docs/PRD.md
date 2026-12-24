@@ -119,8 +119,8 @@ Três clientes fizeram um pedido formal: Atlas Comercial, MaxDistribuição e No
 | PRD-RISK-01 | A entrega atrasa e a Atlas migra para o concorrente | Média | Alto | Escopo enxuto, três sprints já com a revisão de segurança e prazo confirmado com o cliente |
 | PRD-RISK-02 | O cliente não descarta repetições e processa a mesma mudança duas vezes | Média | Médio | Destaque no portal do desenvolvedor e identificador único por evento |
 | PRD-RISK-03 | Uma secret vaza do lado do cliente | Média | Alto | Secret única por webhook e troca com 24 horas de convivência |
-| PRD-RISK-04 | Um pico de mudanças sobrecarrega o sistema do cliente | Baixa | Médio | Acompanhar o volume por cliente e decidir sobre o limite de saída (RFC-OPEN-01) |
-| PRD-RISK-05 | Um usuário acessa webhooks de outro cliente, ou se registra como ADMIN (derivado) | Alta | Alto | Resolver RFC-OPEN-05 e RFC-OPEN-06 antes de liberar o acesso |
+| PRD-RISK-04 | Um pico de mudanças sobrecarrega o sistema do cliente | Baixa | Médio | Acompanhar o volume por webhook e decidir sobre o limite de saída (RFC-OPEN-01) |
+| PRD-RISK-05 | Um usuário acessa webhooks de outro cliente, ou se registra como ADMIN (derivado) | Alta | Alto | Resolver RFC-OPEN-06 antes do deploy e RFC-OPEN-05 antes de liberar o acesso aos clientes |
 | PRD-RISK-06 | O cliente só percebe tarde que o webhook dele está falhando | Média | Médio | Histórico de entregas pela API; o alerta ativo ficou para outra fase |
 
 Probabilidade e impacto são avaliação do autor, para discussão na revisão. A reunião levantou os riscos, mas não os classificou.

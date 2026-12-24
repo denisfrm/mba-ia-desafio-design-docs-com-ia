@@ -83,6 +83,7 @@ O pacote passou por três ciclos principais: definição dos critérios, revisã
 5. **Um evento podia ficar preso.** O plano só recuperava eventos em processamento quando o worker reiniciava. Agora a recuperação acontece a cada ciclo.
 6. **`WEBHOOK_INVALID_URL` não sairia da API.** A reunião pediu a validação no schema Zod e também esse código de erro, mas o middleware atual converte todo erro do Zod em `VALIDATION_ERROR`. Um teste isolado com a versão do Zod usada no projeto mostrou como atender às duas coisas sem alterar o middleware.
 7. **O código contradizia premissas da reunião.** O registro público aceita o papel ADMIN, e os usuários não têm vínculo com um cliente. Esses pontos não foram discutidos na call e entraram no [RFC](./docs/RFC.md) como questões em aberto, sem virar requisito.
+8. **O FDD tinha detalhes sem o rótulo de derivado.** A revisão final apontou itens como o tamanho do lote, o status 202 do replay e o corte da resposta em 4KB, que apareciam como se viessem da reunião. Também achou uma contradição: o texto da remoção de webhook prometia mover os pendentes no ciclo seguinte, mas o fluxo só os alcança quando o próximo envio vence. Os dois pontos foram corrigidos.
 
 ## Como navegar a entrega
 

@@ -114,10 +114,12 @@ model WebhookDeadLetter {
 }
 ```
 
+Colunas e tipos são uma proposta derivada, salvo o que a tabela abaixo atribui à reunião. São derivados, em especial, a tabela `webhook_deliveries`, que sustenta o histórico pedido em `[09:34] Marcos`, e os campos de controle `attempts`, `nextAttemptAt`, `previousSecret`, `previousSecretExpiresAt`, `replayedAt` e `replayedById`.
+
 | ID | Regra |
 | --- | --- |
 | FDD-DADOS-01 | A configuração guarda url, secret, cliente e estado ativo, em `webhook_endpoints` |
-| FDD-DADOS-02 | A outbox tem os estados pendente, processando, falhou e entregue, com índice por estado e criação |
+| FDD-DADOS-02 | A outbox tem os estados pendente, processando, falhou e entregue, com índice por estado e criação. A coluna `nextAttemptAt` no índice é derivada |
 | FDD-DADOS-03 | A DLQ é uma tabela separada, com payload, motivo e timestamp |
 | FDD-DADOS-04 | Todos os ids são UUID |
 | FDD-DADOS-05 | Um evento gera uma linha na outbox por webhook inscrito, todas com o mesmo `eventId` (derivado) |
@@ -183,7 +185,9 @@ A cada 2 segundos, o worker executa um ciclo:
 3. **Reserva.** Para cada webhook, marca como `PROCESSING` até 50 linhas, das mais antigas para as mais novas por `createdAt`.
 4. **Envia.** As linhas de um mesmo webhook vão em série. Webhooks diferentes vão em paralelo, e o próximo ciclo não espera por eles.
 5. **Grava.** Numa só transação, insere a entrega em `webhook_deliveries` e atualiza a outbox. Se for a falha final, insere também na DLQ.
-6. **Interrompe.** Na primeira falha, as linhas restantes daquele webhook voltam a `PENDING`.
+6. **Interrompe.** Na primeira falha de envio, as linhas restantes daquele webhook voltam a `PENDING`. Uma linha que vai direto à DLQ pelas verificações abaixo não interrompe as demais.
+
+A reunião definiu o intervalo de 2 segundos, a leitura dos pendentes mais antigos em lote pequeno e a marcação do resultado (`[09:08] Diego`, `[09:09] Diego`). O tamanho do lote (50), a recuperação, a reserva, o envio paralelo e a interrupção são derivados.
 
 Para cada linha, antes do envio, o worker lê o webhook atual e verifica, nesta ordem:
 
@@ -194,7 +198,7 @@ Para cada linha, antes do envio, o worker lê o webhook atual e verifica, nesta 
 | O payload tem até 65.536 bytes | DLQ com `WEBHOOK_PAYLOAD_TOO_LARGE` |
 | Há secret para assinar | DLQ com `WEBHOOK_SECRET_REQUIRED` |
 
-Esses casos não gastam retentativas, porque repetir não resolve. Uma mudança de `url` por `PATCH` vale também para eventos já pendentes.
+Esses casos não gastam retentativas, porque repetir não resolve. Uma mudança de `url` por `PATCH` vale também para eventos já pendentes. As duas regras e o destino na DLQ são derivados; a reunião só definiu que o payload acima do limite gera erro e não é enviado (`[09:23] Sofia`).
 
 O conjunto de webhooks com envio em andamento fica na memória do worker. Isso só é seguro com **uma única instância**, que é a premissa do [ADR-002](./adrs/ADR-002-worker-em-processo-separado-com-polling.md).
 
@@ -211,7 +215,9 @@ O conjunto de webhooks com envio em andamento fica na memória do worker. Isso s
 | 5 | 12 horas |
 | 6 | Não há: DLQ |
 
-Conta como falha: não haver resposta em 10 segundos, erro de rede ou TLS e qualquer status fora de 2xx. Redirecionamentos não são seguidos e contam como falha. As retentativas enviam o mesmo corpo e o mesmo `X-Event-Id`, com `X-Timestamp` atualizado.
+Conta como falha: não haver resposta em 10 segundos, erro de rede ou TLS e qualquer status fora de 2xx. Redirecionamentos não são seguidos e contam como falha. A reunião definiu só o caso do timeout (`[09:42] Diego`) e do cliente fora do ar; os demais critérios de falha são derivados. As retentativas enviam o mesmo corpo e o mesmo `X-Event-Id`, com `X-Timestamp` atualizado.
+
+Enquanto um evento espera a retentativa, um evento mais novo do mesmo pedido pode ser entregue antes dele (RFC-OPEN-09).
 
 ### FDD-FLUXO-04: DLQ
 
@@ -235,6 +241,8 @@ Todas as rotas ficam sob `/api/v1`, usam JSON em camelCase e exigem `Authorizati
 { "error": { "code": "WEBHOOK_NOT_FOUND", "message": "Webhook not found" } }
 ```
 
+Rotas, métodos e campos citados na reunião estão no Tracker. São derivados: os status codes, os limites de tamanho, os formatos de resposta e o corte de `responseBody`.
+
 ### FDD-CONTRATO-01: `POST /webhooks`
 
 Cadastra um webhook. A secret é gerada pela plataforma e só aparece nesta resposta e na rotação.
@@ -242,7 +250,7 @@ Cadastra um webhook. A secret é gerada pela plataforma e só aparece nesta resp
 | Campo | Regra |
 | --- | --- |
 | `customerId` | UUID de um cliente existente |
-| `url` | HTTPS, até 2048 caracteres |
+| `url` | HTTPS, até 2048 caracteres; acima disso, `VALIDATION_ERROR` |
 | `events` | Lista de `OrderStatus`, ao menos 1 item, sem repetição |
 
 **Request**
@@ -307,7 +315,7 @@ GET /api/v1/webhooks?customerId=3f0c1f0e-6a55-4b0e-9a3c-0f3b8f1f5a10&page=1&page
 
 ### FDD-CONTRATO-03: `PATCH /webhooks/:id`
 
-Altera `url`, `events` ou `active`. Os campos são opcionais, com ao menos um presente e as mesmas regras do cadastro. `customerId` não pode ser alterado.
+Altera `url`, `events` ou `active`. Os campos são opcionais, com ao menos um presente e as mesmas regras do cadastro. `customerId` não pode ser alterado. Com `active: false`, nenhum evento novo é gravado, e os pendentes que vencerem nesse período vão para a DLQ com `WEBHOOK_INACTIVE` (derivado).
 
 **Request**
 
@@ -333,7 +341,7 @@ Altera `url`, `events` ou `active`. Os campos são opcionais, com ao menos um pr
 
 ### FDD-CONTRATO-04: `DELETE /webhooks/:id`
 
-Remove o webhook. Eventos ainda pendentes vão para a DLQ no próximo ciclo, com `WEBHOOK_NOT_FOUND`.
+Remove o webhook. Cada evento ainda pendente vai para a DLQ, com `WEBHOOK_NOT_FOUND`, quando vencer o seu próximo envio (derivado).
 
 **Request**
 
@@ -482,8 +490,8 @@ O cliente calcula o HMAC sobre os bytes recebidos, antes de interpretar o JSON, 
 | FDD-ERRO-06 | `WEBHOOK_INACTIVE` | 409 | Replay de webhook inativo; no worker, evento pendente de webhook inativo (derivado) | `ConflictError`; no worker, DLQ |
 | FDD-ERRO-07 | `WEBHOOK_DEAD_LETTER_NOT_FOUND` | 404 | Id inexistente na DLQ (derivado) | `AppError` |
 | FDD-ERRO-08 | `WEBHOOK_DEAD_LETTER_ALREADY_REPLAYED` | 409 | Linha da DLQ já reprocessada (derivado) | `ConflictError` |
-| FDD-ERRO-09 | `WEBHOOK_PAYLOAD_TOO_LARGE` | - | Payload acima de 64KB | DLQ, sem envio |
-| FDD-ERRO-10 | `WEBHOOK_DELIVERY_TIMEOUT` | - | Cliente não respondeu em 10 segundos | Retry |
+| FDD-ERRO-09 | `WEBHOOK_PAYLOAD_TOO_LARGE` | - | Payload acima de 64KB. Nome do código e destino derivados | DLQ, sem envio |
+| FDD-ERRO-10 | `WEBHOOK_DELIVERY_TIMEOUT` | - | Cliente não respondeu em 10 segundos. Nome do código derivado | Retry |
 | FDD-ERRO-11 | `WEBHOOK_DELIVERY_HTTP_ERROR` | - | Resposta fora de 2xx (derivado) | Retry |
 | FDD-ERRO-12 | `WEBHOOK_DELIVERY_NETWORK_ERROR` | - | Falha de DNS, conexão ou TLS (derivado) | Retry |
 
@@ -515,7 +523,7 @@ O projeto não tem biblioteca de métricas nem de tracing, e a decisão é não 
 | FDD-OBS-02 | Quantidade e idade do pendente mais antigo, no total e por webhook (derivado) | SQL | Detectar worker parado ou cliente lento |
 | FDD-OBS-03 | Taxa de sucesso e duração dos envios, por webhook (derivado) | `webhook_deliveries` | Localizar cliente com problema |
 | FDD-OBS-04 | Entradas na DLQ, por motivo (derivado) | `webhook_dead_letter` | Acionar análise e replay |
-| FDD-OBS-05 | Envios por minuto, por cliente (derivado) | `webhook_deliveries` | Embasar a questão de limite de saída, em aberto no RFC |
+| FDD-OBS-05 | Envios por minuto, por webhook (derivado) | `webhook_deliveries` | Embasar a questão de limite de saída, em aberto no RFC |
 
 ### Logs
 
@@ -548,7 +556,7 @@ Tracing distribuído com spans exigiria uma biblioteca nova e não faz parte des
 | FDD-INT-02 | `src/shared/errors/http-errors.ts` | Novas subclasses `WEBHOOK_*`, exportadas em `src/shared/errors/index.ts`. As de 404 estendem `AppError`, porque `NotFoundError` fixa o código `NOT_FOUND` |
 | FDD-INT-03 | `src/app.ts` | `buildControllers` instancia repository, service e controller de webhooks |
 | FDD-INT-04 | `src/routes/index.ts` | Registra `/webhooks` e `/admin/webhooks` e inclui o controller no tipo `Controllers` |
-| FDD-INT-05 | `src/shared/logger/index.ts` | Acrescenta `*.secret` e `*.previousSecret` a `redactPaths`, que hoje não os cobre (derivado) |
+| FDD-INT-05 | `src/shared/logger/index.ts` | Acrescenta `secret`, `previousSecret`, `*.secret` e `*.previousSecret` a `redactPaths`, que hoje não os cobre. O curinga só alcança campos aninhados, por isso os nomes na raiz também entram (derivado) |
 | FDD-INT-06 | `prisma/schema.prisma` | Quatro modelos, um enum e a relação inversa em `Customer` |
 | FDD-INT-07 | `package.json` | Script `worker`, no modelo de `start`, e `worker:dev`, no modelo de `dev` |
 | FDD-INT-08 | `tests/setup.ts` | Limpa as tabelas novas antes de `customer.deleteMany` (derivado) |
@@ -603,7 +611,7 @@ Tracing distribuído com spans exigiria uma biblioteca nova e não faz parte des
 | FDD-AC-05 | A assinatura confere com um HMAC-SHA256 calculado à parte sobre o corpo recebido |
 | FDD-AC-06 | Após a rotação, as duas secrets validam os envios por 24 horas; depois, só a nova |
 | FDD-AC-07 | URL `http://` é recusada com `WEBHOOK_INVALID_URL` |
-| FDD-AC-08 | Payload acima de 64KB não é enviado e vai para a DLQ, sem impedir a mudança de status |
+| FDD-AC-08 | Payload acima de 64KB não é enviado e vai para a DLQ, sem impedir a mudança de status. O destino é derivado |
 | FDD-AC-09 | Replay por OPERATOR devolve 403; por ADMIN, reenfileira com o mesmo `eventId` e registra o usuário |
 | FDD-AC-10 | Alterar o pedido depois do evento não altera o payload enviado |
 | FDD-AC-11 | Encerrar o worker no meio de um envio não perde o evento (derivado) |
